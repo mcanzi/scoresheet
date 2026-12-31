@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Scoresheet</string>
+  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleIdentifier</key><string>de.mcanzi.scoresheet</string>
+  <key>CFBundleIconFile</key><string>Board.icns</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>CFBundleExecutable</key><string>Scoresheet</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>NSCameraUsageDescription</key><string>Preview the board and physical clock when you select a camera. Connect to save silent video with this game.</string>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+</dict>
+</plist>

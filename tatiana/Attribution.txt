@@ -1,0 +1,15 @@
+Tatiana chess pieces
+Artist: sadsnake1
+Source: https://github.com/lichess-org/lila/tree/cae5887de50ff92cfc46060b0c0aace065f6c096/public/piece/tatiana
+Credit and licence: https://github.com/lichess-org/lila/blob/cae5887de50ff92cfc46060b0c0aace065f6c096/COPYING.md
+
+Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+The complete licence is in CC-BY-NC-SA-4.0.txt.
+
+Scoresheet displays PNG renderings of the original SVG files. The drawings are unchanged.
+The app icon combines both kings on a four-square board under the same CC BY-NC-SA 4.0 licence.
+The licence applies to these pieces. Commercial use is excluded. Distribute adaptations
+under the same licence. The artwork comes without warranties.
+
+The chess.js licence by Jeff Hlywa is included at the start of chess.js.
