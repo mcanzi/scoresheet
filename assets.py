@@ -7,7 +7,14 @@ from pathlib import Path
 
 target = Path(sys.argv[1])
 palette = Path("resources/palette.css").read_text(encoding="utf-8")
-colours = dict(re.findall(r"--([\w-]+):\s*#([\da-f]{6});", palette))
+colours, day = (dict(re.findall(r"--([\w-]+):\s*#([\da-f]{6});", block))
+                for block in palette.split('[data-sky="day"]'))
+
+
+def swatch(value):
+    """Write an sRGB colour for AppKit."""
+    channels = ", ".join(f"{key}: {level}/255" for key, level in zip(("srgbRed", "green", "blue"), bytes.fromhex(value)))
+    return f"NSColor({channels}, alpha: 1)"
 
 
 def blend(first, second, weight):
@@ -53,10 +60,17 @@ for size, codes in [(16, ["icp4"]), (32, ["ic11", "icp5"]), (64, ["ic12"]), (128
 (target / "Board.icns").write_bytes(struct.pack(">4sI", b"icns", len(icons) + 8) + icons)
 
 with Path(".build/Palette.swift").open("w", encoding="utf-8") as file:
-    print("import SwiftUI\n\nenum Palette {", file=file)
+    print("""import SwiftUI
+
+enum Palette {
+  private static func adaptive(_ dark: NSColor, _ light: NSColor) -> Color {
+    Color(nsColor: NSColor(name: nil) { appearance in
+      appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+    })
+  }""", file=file)
     for name in "floor understory raised vine strong muted mist pandan hornbill error board-light board-dark board-last".split():
-        rgb = bytes.fromhex(colours[name])
-        channels = ", ".join(f"{key}: {value}/255" for key, value in zip(("red", "green", "blue"), rgb))
-        print(f'  static let {name.replace("-", "_")} = Color({channels})', file=file)
+        dark = swatch(colours[name])
+        value = f"Color(nsColor: {dark})" if name.startswith("board-") else f"adaptive({dark}, {swatch(day[name])})"
+        print(f'  static let {name.replace("-", "_")} = {value}', file=file)
     alpha = re.search(r"--board-last-alpha:\s*([\d.]+);", palette)[1]
     print(f"  static let alpha = {alpha}\n}}", file=file)

@@ -67,3 +67,27 @@
   --piece-ink:    #0b0b0a;
   color-scheme: dark;
 }
+[data-sky="day"], :root[data-theme="light"] {
+  --floor: #e8f2f4;
+  --understory: #e2eced;
+  --raised: #f7fbfb;
+  --vine: #c3cdce;
+  --strong: #070a0a;
+  --muted: #4f595a;
+  --mist: #15272b;
+  --pandan: #6a440b;
+  --hornbill: #8b2b2c;
+  --kingfisher: #4b3190;
+  --orchid: #7e2e59;
+  --leaf: #4e420d;
+  --comment: #476064;
+  --operator: #364548;
+  --moss: #50686d;
+  --error: #a12623;
+  --series-1: #29708f;
+  --series-2: #7a1f21;
+  --series-3: #945d00;
+  --series-4: #492a92;
+  --shadow: 0 18px 50px rgba(21, 39, 43, 0.14);
+  color-scheme: light;
+}

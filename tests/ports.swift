@@ -34,9 +34,9 @@ func portTests() throws {
   precondition(!form.canConnect)
   form.selected = first
   precondition(form.canConnect)
-  form.white = "3"
+  form.players.white = "3"
   precondition(!form.canConnect)
-  form.black = "7"
+  form.players.black = "7"
   form.cameraID = "preview"
   precondition(!form.canConnect)
   form.authorizedID = form.cameraID

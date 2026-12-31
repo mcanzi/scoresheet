@@ -16,8 +16,10 @@ blocks = {}
 for path, source in swift.items():
     if path.parent == Path(".") and path.name not in make:
         problems.append(f"Missing build input {path}")
-    if re.search(r"//|/\*|#[A-Fa-f0-9]{6}\b|Color\(red:", source):
+    if re.search(r"(?<!:)//|/\*|#[A-Fa-f0-9]{6}\b|Color\(red:", source):
         problems.append(f"Check comments or inline colours in {path}")
+    if path.name != "Hotkeys.swift" and "keyboardShortcut(" in source:
+        problems.append(f"Move the shortcut in {path} to Hotkey")
     lines = [(i, s.strip()) for i, s in enumerate(source.splitlines(), 1) if len(s.strip()) > 10]
     for i, (n, _) in enumerate(lines[:-2]):
         key = tuple(line for _, line in lines[i:i + 3])
@@ -31,8 +33,10 @@ for path in sorted(Path().glob("*.py")):
         for token in tokenize.tokenize(file.readline):
             if token.type == tokenize.COMMENT:
                 problems.append(f"Comment in {path}:{token.start[0]}")
+system = ("applicationShouldTerminate", "viewDidMoveToWindow", "makeNSView", "updateNSView",
+          "forwardingTarget")
 for name in re.findall(r"\bfunc (\w+)\(", code):
-    if not name.startswith("applicationShouldTerminate") and len(re.findall(rf"\b{name}\b", code)) == 1:
+    if not name.startswith(system) and len(re.findall(rf"\b{name}\b", code)) == 1:
         problems.append(f"Unused function {name}")
 assets = Path("assets.py").read_text(encoding="utf-8")
 palette = set(re.search(r'for name in "([^"]+)"\.split\(\)', assets)[1].replace("-", "_").split())

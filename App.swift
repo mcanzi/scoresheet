@@ -1,116 +1,135 @@
 import SwiftUI
 
-struct Diagram: View {
-  static let images = Board.pieces[1...12].map { piece in
-    let name = (piece == piece.uppercased() ? "w" : "b") + piece.uppercased()
-    let url = Bundle.main.url(forResource: name, withExtension: "png")!
-    return Image(nsImage: NSImage(contentsOf: url)!)
-  }
-
-  let position: [UInt8]
-  let latest: String
-  let rotated: Bool
-
-  var body: some View {
-    GeometryReader { area in
-      let width = Board.displaySide(in: area.size)
-      let side = width / 8
-      let images = Self.images
-      Canvas { context, _ in
-        for cell in 0..<64 {
-          let index = rotated ? 63 - cell : cell
-          let row = cell / 8
-          let col = cell % 8
-          let rect = CGRect(x: CGFloat(col) * side, y: CGFloat(row) * side, width: side, height: side)
-          let light = Board.isLight(index)
-          let square = Board.name(index)
-          let path = Path(rect)
-          context.fill(path, with: .color(light ? Palette.board_light : Palette.board_dark))
-          if latest.contains(square) {
-            context.fill(path, with: .color(Palette.board_last.opacity(Palette.alpha)))
-          }
-          let value = position[index]
-          if value != 0 {
-            if value <= images.count {
-              context.draw(images[Int(value) - 1], in: rect)
-            } else {
-              context.draw(Text(Board.pieces[Int(value)]).font(.nextBold(side / 2)), at: CGPoint(x: rect.midX, y: rect.midY))
-            }
-          }
-        }
-      }
-      .frame(width: width, height: width)
-      .clipShape(RoundedRectangle(cornerRadius: 5))
-      .position(x: area.size.width / 2, y: area.size.height / 2)
-      Canvas { context, size in
-        let edge = CGPoint(x: (size.width - width) / 2, y: (size.height - width) / 2)
-        let font = Font.digits(min(17, max(10, side * 0.20)))
-        let gap = min(18, width * 0.045)
-        for i in 0..<8 {
-          let mark = Board.name((rotated ? 7 - i : i) * 9)
-          let mid = side * (CGFloat(i) + 0.5)
-          context.draw(Text(mark.suffix(1)).font(font).foregroundColor(Palette.muted),
-            at: CGPoint(x: edge.x - gap, y: edge.y + mid))
-          context.draw(Text(mark.prefix(1)).font(font).foregroundColor(Palette.muted),
-            at: CGPoint(x: edge.x + mid, y: edge.y + width + gap))
-        }
-      }
-    }
-    .aspectRatio(1, contentMode: .fit)
-    .accessibilityLabel("Board position")
+private extension View {
+  func configureWindow(_ update: @escaping @MainActor (NSWindow) -> Void) -> some View {
+    background(HostReader { $0.window.map(update) })
   }
 }
 
 @main
 struct ScoresheetApp: App {
   @NSApplicationDelegateAdaptor(Monitor.self) var monitor
+  @AppStorage("lightMode") private var lightMode = false
 
   init() {
+    UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
+    let graphite = ["AppleAccentColor": -1]
+    let arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+    UserDefaults.standard.setVolatileDomain(arguments.merging(graphite) { $1 }, forName: UserDefaults.argumentDomain)
     for ext in ["ttf", "woff2"] {
       for font in Bundle.main.urls(forResourcesWithExtension: ext, subdirectory: nil) ?? [] {
         precondition(CTFontManagerRegisterFontsForURL(font as CFURL, .process, nil), "Could not load \(font.lastPathComponent)")
       }
     }
   }
+
+  private func useIcons(in window: NSWindow) {
+    if #available(macOS 15, *) { window.toolbar?.allowsDisplayModeCustomization = false }
+    window.toolbar?.displayMode = .iconOnly
+  }
+
   var body: some Scene {
+    Window("Opening Scoresheet", id: "launch") {
+      Launch().scoresheetStyle(lightMode)
+        .ignoresSafeArea()
+        .configureWindow { window in
+          window.isMovable = false
+          window.styleMask.remove(.closable)
+          for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(button)?.isHidden = true
+          }
+        }
+    }
+    .windowStyle(.hiddenTitleBar)
+    .windowResizability(.contentSize)
+    .defaultPosition(.center)
+    .commandsRemoved()
+
     Window("Scoresheet", id: "board") {
       Panel(monitor: monitor)
-        .focusedSceneObject(monitor)
-        .onDisappear { monitor.stop(nil) }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeMainNotification)) { event in
-          guard let window = event.object as? NSWindow, window.identifier?.rawValue == "board",
-                let toolbar = window.toolbar else { return }
-          if #available(macOS 15, *) { toolbar.allowsDisplayModeCustomization = false }
-          toolbar.displayMode = .iconOnly
+        .scoresheetStyle(lightMode)
+        .configureWindow { window in
+          monitor.guardClosing(of: window)
+          window.makeFirstResponder(nil)
+          useIcons(in: window)
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeMainNotification)) { note in
+          if let window = note.object as? NSWindow, window.identifier?.rawValue == "board" { useIcons(in: window) }
+        }
+        .focusedSceneObject(monitor)
         .onAppear(perform: monitor.prepare)
     }
     .windowResizability(.contentMinSize)
     .windowToolbarStyle(.unified(showsTitle: false))
-    .commands { GameMenu() }
+    .commands {
+      GameMenu(monitor: monitor)
+      CommandGroup(replacing: .appInfo) {
+        Button("About Scoresheet") {
+          let credits = NSAttributedString(string: """
+            Scoresheet uses the MIT Licence. Chess pieces by sadsnake1 (Tatiana, CC BY-NC-SA 4.0). Chess rules from chess.js by Jeff Hlywa \
+            (BSD 2-Clause). Theme Serif and Atkinson Hyperlegible use the SIL Open Font Licence.
+            """, attributes: [.foregroundColor: NSColor.labelColor, .font: NSFont.systemFont(ofSize: 11)])
+          NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+        }
+      }
+      CommandGroup(replacing: .help) { HotkeysButton().hotkey(.help) }
+      CommandGroup(after: .toolbar) {
+        Toggle("Light mode", isOn: $lightMode).hotkey(.theme)
+      }
+    }
     .defaultSize(width: 1080, height: 720)
 
-    Settings { Preferences(monitor: monitor) }
+    Window("Keyboard shortcuts", id: HotkeysButton.window) { Hotkeys().scoresheetStyle(lightMode) }
+      .windowResizability(.contentSize)
+      .commandsRemoved()
+
+    Settings { Preferences(monitor: monitor).scoresheetStyle(lightMode) }
       .windowResizability(.contentSize)
   }
 }
 
+struct Launch: View {
+  private final class Opening: ObservableObject {
+    let start = Date.now
+    @Published var finished = false
+  }
+
+  @Environment(\.openWindow) private var openWindow
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @StateObject private var opening = Opening()
+
+  var body: some View {
+    TimelineView(.animation(paused: reduceMotion || opening.finished)) { tick in
+      let fraction = min(1, max(0, tick.date.timeIntervalSince(opening.start) / Splash.duration))
+      Splash(progress: reduceMotion ? 0 : fraction)
+    }
+    .task {
+      do {
+        if !reduceMotion { try await Task.sleep(for: .seconds(Splash.duration)) }
+      } catch { return }
+      opening.finished = true
+      openWindow(id: "board")
+      NSApp.windows.first { $0.identifier?.rawValue == "launch" }?.close()
+    }
+  }
+}
+
 struct GameMenu: Commands {
-  @FocusedObject var monitor: Monitor?
+  @ObservedObject var monitor: Monitor
+  @FocusedObject private var focused: Monitor?
 
   var body: some Commands {
     CommandMenu("Game") {
-      if let monitor {
-        BackButton(monitor: monitor)
-        GameActions(monitor: monitor)
-        if monitor.screen == .board {
-          RotateButton(monitor: monitor)
-          if monitor.settingUp {
-            Button(monitor.form.cameraID == nil ? "Turn video on" : "Turn video off") {
-              monitor.form.toggleVideo()
-            }
-            .keyboardShortcut("v", modifiers: [])
+      BackButton(monitor: monitor)
+      GameActions(monitor: monitor)
+      if monitor.screen == .board {
+        RotateButton(monitor: monitor)
+        if monitor.settingUp {
+          Button(monitor.form.cameraID == nil ? "Turn video on" : "Turn video off") {
+            monitor.form.toggleVideo()
           }
+          .hotkey(.video)
+          .disabled(focused == nil)
         }
       }
     }

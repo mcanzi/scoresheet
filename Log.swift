@@ -31,7 +31,8 @@ struct Recording {
   static func directory(for app: URL) -> URL {
     let parent = app.deletingLastPathComponent()
     let applications = FileManager.default.urls(for: .applicationDirectory, in: [.localDomainMask, .userDomainMask])
-    let installed = applications.contains { parent.path == $0.path || parent.path.hasPrefix($0.path + "/") }
+    let translocated = app.path.contains("/AppTranslocation/")
+    let installed = translocated || applications.contains { parent.path == $0.path || parent.path.hasPrefix($0.path + "/") }
     let base = installed ? URL.applicationSupportDirectory.appending(path: "Scoresheet", directoryHint: .isDirectory) : parent
     return base.appendingPathComponent("recordings", isDirectory: true)
   }

@@ -2,12 +2,23 @@ import SwiftUI
 
 struct Preferences: View {
   @ObservedObject var monitor: Monitor
-  @Environment(\.dismiss) private var dismiss
-  @StateObject private var draft = Draft()
+  @AppStorage("lightMode") private var lightMode = false
+  @StateObject private var attempt = Attempt()
 
-  private final class Draft: ObservableObject {
-    @Published var value = RecordingSettings()
+  private final class Attempt: ObservableObject {
     @Published var problem: String?
+    @Published var engine: Result<String, Error>?
+  }
+
+  func save(in folder: URL?) {
+    var updated = monitor.settings
+    updated.folder = folder
+    do {
+      try monitor.apply(updated)
+      attempt.problem = nil
+    } catch {
+      attempt.problem = error.localizedDescription
+    }
   }
 
   func chooseFolder() {
@@ -15,75 +26,103 @@ struct Preferences: View {
     panel.canChooseDirectories = true
     panel.canChooseFiles = false
     panel.canCreateDirectories = true
-    panel.directoryURL = draft.value.root
+    panel.directoryURL = monitor.settings.root
     panel.prompt = "Choose"
-    if panel.runModal() == .OK, let url = panel.url {
-      draft.value.folder = url.resolvingSymlinksInPath()
-      draft.problem = nil
+    if panel.runModal() == .OK, let url = panel.url { save(in: url.resolvingSymlinksInPath()) }
+  }
+
+  func chooseEngine() {
+    let panel = NSOpenPanel()
+    panel.directoryURL = Engine.program(monitor.engine.program)?.deletingLastPathComponent()
+    panel.prompt = "Choose"
+    if panel.runModal() == .OK, let url = panel.url { monitor.engine.program = url }
+  }
+
+  func checkEngine() async {
+    attempt.engine = nil
+    guard monitor.task == nil, let program = Engine.program(monitor.engine.program) else { return }
+    do {
+      let name = try await Engine.analyse([], depth: 1, with: program).name
+      attempt.engine = .success(name)
+    } catch {
+      if !Task.isCancelled { attempt.engine = .failure(error) }
     }
   }
 
+  @ViewBuilder var stockfish: some View {
+    let program = Engine.program(monitor.engine.program)
+    VStack(alignment: .leading, spacing: 10) {
+      if let program {
+        switch attempt.engine {
+        case .success(let name): Text(name).help(program.path)
+        case .failure(let error): Text(error.localizedDescription).foregroundStyle(Palette.hornbill)
+        case nil: Text(monitor.task == nil ? "Checking \(program.lastPathComponent)…" : "Not checked during a recording")
+        }
+      } else {
+        Text(monitor.engine.program == nil ? "Not installed" : "The chosen program is missing.")
+      }
+      HStack {
+        Button("Choose program…", action: chooseEngine)
+        if monitor.engine.program != nil {
+          Button("Find automatically") { monitor.engine.program = nil }
+        }
+      }
+      if program == nil {
+        Link("Get Stockfish", destination: URL(string: "https://stockfishchess.org/download/")!)
+          .font(.nextBold(16)).foregroundStyle(Palette.pandan)
+      }
+      Stepper("Depth \(monitor.engine.depth)", value: $monitor.engine.depth, in: EngineSettings.depths)
+      Text("Optional. Analyse in Games evaluates every move to this depth, several games at once. Each step deeper takes longer.")
+        .font(.callout).foregroundStyle(Palette.muted)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .task(id: [monitor.engine.program?.path, monitor.task == nil ? nil : "recording"]) { await checkEngine() }
+    .onChange(of: monitor.engine) { monitor.engine.store() }
+  }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      Text("Games and video").font(.heading(24))
-      VStack(alignment: .leading, spacing: 10) {
-        Text((draft.value.root.path as NSString).abbreviatingWithTildeInPath)
-          .font(.digits(14)).textSelection(.enabled)
-          .lineLimit(2).truncationMode(.middle).help(draft.value.root.path)
-        HStack {
-          Button("Choose folder…", action: chooseFolder)
-          if draft.value.folder != nil {
-            Button("Use default") {
-              draft.value.folder = nil
-              draft.problem = nil
+    let recording = monitor.task != nil
+    let path = monitor.settings.root.path
+    Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 20, verticalSpacing: 22) {
+      GridRow {
+        Text("Appearance").gridColumnAlignment(.trailing)
+        Picker("Appearance", selection: $lightMode) {
+          Text("Dark").tag(false)
+          Text("Light").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+      }
+      GridRow {
+        Text("Recordings")
+        VStack(alignment: .leading, spacing: 10) {
+          Text((path as NSString).abbreviatingWithTildeInPath)
+            .textSelection(.enabled).lineLimit(2).truncationMode(.middle).help(path)
+          HStack {
+            Button("Choose folder…", action: chooseFolder)
+            if monitor.settings.folder != nil {
+              Button("Use default") { save(in: nil) }
             }
           }
-        }
-        .disabled(monitor.task != nil)
-        Text("Changing folders updates the game list and leaves files in place.")
-          .foregroundStyle(Palette.muted).font(.callout)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(16)
-      .background(Palette.raised, in: RoundedRectangle(cornerRadius: 9))
-      Text("Game details").font(.heading(24))
-      Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
-        ForEach(GameTag.allCases, id: \.self) { tag in
-          GridRow {
-            Text(tag.label).foregroundStyle(Palette.mist)
-            TextField(tag.label, text: $draft.value[tag], prompt: Text("Optional")).labelsHidden()
-              .accessibilityLabel(tag.label)
+          .disabled(recording)
+          Text(recording ? "Finish recording to change the folder."
+            : "New games and video go to this folder. Existing files stay where they are.")
+            .font(.callout).foregroundStyle(Palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
+          if let problem = attempt.problem ?? monitor.folderError {
+            Text(problem).foregroundStyle(Palette.hornbill).fixedSize(horizontal: false, vertical: true)
           }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .disabled(monitor.task != nil)
-      Text("Scoresheet saves these details in game.csv for each new game.")
-        .foregroundStyle(Palette.muted).font(.callout)
-      if let problem = draft.problem { Text(problem).lineLimit(3).help(problem).foregroundStyle(Palette.hornbill) }
-      HStack {
-        if monitor.task != nil { Text("Finish recording to edit settings.").foregroundStyle(Palette.hornbill) }
-        Spacer()
-        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-        Button("Save") {
-          do {
-            try monitor.apply(draft.value)
-            dismiss()
-          } catch {
-            draft.problem = error.localizedDescription
-          }
-        }
-        .keyboardShortcut(.defaultAction)
-        .tint(Palette.pandan)
-        .foregroundStyle(Palette.floor)
-        .disabled(monitor.task != nil)
+      GridRow {
+        Text("Stockfish")
+        stockfish
       }
     }
     .padding(24)
-    .frame(width: 520)
-    .scoresheetStyle()
-    .onAppear {
-      draft.value = monitor.settings
-      draft.problem = nil
-    }
+    .frame(width: 500)
+    .onAppear { attempt.problem = nil }
   }
 }

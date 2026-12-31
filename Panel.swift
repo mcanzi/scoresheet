@@ -1,13 +1,36 @@
 import SwiftUI
 
+private struct Blur: NSViewRepresentable {
+  func makeNSView(context: Context) -> NSVisualEffectView {
+    let view = NSVisualEffectView()
+    view.material = .popover
+    view.blendingMode = .behindWindow
+    view.state = .active
+    return view
+  }
+
+  func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
+struct Backdrop: View {
+  static let opacity = 0.8
+  @Environment(\.accessibilityReduceTransparency) private var solid
+
+  var body: some View {
+    Palette.floor.opacity(solid ? 1 : Self.opacity)
+      .background { if !solid { Blur() } }
+      .ignoresSafeArea()
+  }
+}
+
 extension View {
-  func scoresheetStyle() -> some View {
+  func scoresheetStyle(_ light: Bool) -> some View {
     font(.custom("AtkinsonHyperlegibleNext-Regular", fixedSize: 16))
       .foregroundStyle(Palette.strong)
-      .background(Palette.floor)
-      .preferredColorScheme(.dark)
-      .toolbarBackground(Palette.floor, for: .windowToolbar)
-      .toolbarBackground(.visible, for: .windowToolbar)
+      .tint(Palette.pandan)
+      .background(Backdrop())
+      .preferredColorScheme(light ? .light : .dark)
+      .toolbarBackground(.hidden, for: .windowToolbar)
   }
 }
 
@@ -18,16 +41,32 @@ extension Font {
 }
 
 struct MacTime: View {
+  private static let advance = 0.64
+  private static let line = 1.3
+  var tenths = false
+
+  private static func bold(_ size: CGFloat) -> Font { .custom("AtkinsonHyperlegibleMono-Bold", fixedSize: size) }
+
+  static func parts(of date: Date, in zone: TimeZone = .current) -> (time: String, tenth: String) {
+    let count = Int((date.timeIntervalSince1970 * 10 + 0.001).rounded(.down))
+    let style = Date.ISO8601FormatStyle(timeZone: zone).time(includingFractionalSeconds: false)
+    return (Date(timeIntervalSince1970: Double(count / 10)).formatted(style), ".\(count % 10)")
+  }
+
   var body: some View {
     GeometryReader { area in
-      TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: 1)) { _ in
-        let now = Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).time(includingFractionalSeconds: false))
-        Text("\(now.dropLast(2))\(Text(now.suffix(2)).foregroundColor(Palette.pandan))")
-          .font(.custom("AtkinsonHyperlegibleMono-Bold", fixedSize: min(area.size.width / 4.84, area.size.height)))
-          .lineLimit(1)
-          .minimumScaleFactor(0.6)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .accessibilityLabel("Mac time \(now)")
+      TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: tenths ? 0.1 : 1)) { tick in
+        let (time, tenth) = Self.parts(of: max(tick.date, .now))
+        let size = min(area.size.width / (Self.advance * (tenths ? 9 : 8)), area.size.height / Self.line)
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+          Text("\(time.dropLast(2))\(Text(time.suffix(2)).foregroundColor(Palette.pandan))").font(Self.bold(size))
+          if tenths { Text(tenth).font(Self.bold(size / 2)).foregroundStyle(Palette.pandan) }
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement()
+        .accessibilityLabel("Mac time \(time)")
       }
     }
   }
@@ -35,28 +74,80 @@ struct MacTime: View {
 
 struct Preview: View {
   @ObservedObject var viewfinder: Viewfinder
+  let layout: GameLayout
+  @Binding var savedWidth: Double
+  @GestureState private var drag = CGSize.zero
+
+  func width(_ delta: CGSize) -> CGFloat {
+    let ratio = GameLayout.previewRatio
+    let change = (delta.width + delta.height * ratio) / (1 + ratio * ratio)
+    return layout.previewWidth(for: max(1, layout.previewWidth(for: savedWidth) - change))
+  }
 
   var body: some View {
-    if let frame = viewfinder.frame {
-      Image(decorative: frame, scale: 1)
-        .resizable()
-        .scaledToFit()
-        .clipShape(RoundedRectangle(cornerRadius: 5))
-        .accessibilityLabel("Live camera preview")
-    } else {
-      ProgressView("Opening camera…")
+    let size = width(drag)
+    HStack(alignment: .top, spacing: 2) {
+      Image(systemName: "arrow.up.left.and.arrow.down.right")
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(Palette.muted)
+        .frame(width: 22, height: 22)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(coordinateSpace: .global)
+          .updating($drag) { value, state, _ in state = value.translation }
+          .onEnded { savedWidth = width($0.translation) })
+        .onTapGesture(count: 2) { savedWidth = 0 }
+        .help("Drag to resize the preview. Double click to reset.")
+        .accessibilityLabel("Camera preview size")
+        .accessibilityValue("\(Int(size)) points")
+        .accessibilityAdjustableAction { direction in
+          savedWidth = layout.previewWidth(for: size + (direction == .increment ? 20 : -20))
+        }
+      Group {
+        if let frame = viewfinder.frame {
+          Image(decorative: frame, scale: 1)
+            .resizable()
+            .scaledToFit()
+            .clipShape(RoundedRectangle(cornerRadius: 5))
+            .accessibilityLabel("Live camera preview")
+        } else {
+          ProgressView().accessibilityLabel("Opening camera")
+        }
+      }
+      .frame(width: size, height: size * GameLayout.previewRatio, alignment: .bottomTrailing)
     }
   }
 }
 
 struct Panel: View {
   @ObservedObject var monitor: Monitor
-  private let setupHeight: CGFloat = 368
+  @AppStorage("previewWidth") private var previewWidth = 0.0
+  @StateObject private var space = Space()
+  private let setupHeight: CGFloat = 412
+
+  @MainActor private final class Space: ObservableObject {
+    nonisolated static let enough: CGFloat = 700
+    @Published private(set) var width = enough
+    private var measured = enough
+
+    func fit(_ new: CGFloat) {
+      measured = new
+      if new < width { width = new }
+      Task { width = measured }
+    }
+  }
+
+  var statusWidth: CGFloat {
+    let buttons: CGFloat = monitor.screen != .games ? 130 : monitor.review == nil ? 250 : 185
+    return min(270, max(60, space.width - buttons - 140))
+  }
 
   var status: String {
     if monitor.finishing { return "Saving video…" }
-    if let game = monitor.review { return game.pairing?.label ?? game.start }
-    if monitor.screen == .games { return "Recorded games" }
+    if let game = monitor.review { return "\(game.day)  \(game.time)  \(game.result)" }
+    if monitor.screen == .games {
+      let total = monitor.games.count == 1 ? "1 game" : "\(monitor.games.count) games"
+      return monitor.selection.isEmpty ? total : "\(monitor.selection.count) of \(monitor.games.count) selected"
+    }
     if monitor.task == nil {
       if let score = monitor.games.first(where: { $0.folder == monitor.file })?.outcome {
         return score.label
@@ -81,46 +172,63 @@ struct Panel: View {
         Circle().fill(monitor.failure != nil ? Palette.error : monitor.task != nil ? Palette.pandan : Palette.muted)
           .frame(width: 8, height: 8)
       }
-      Text(status).font(.nextBold(15)).lineLimit(2).frame(maxWidth: 250, alignment: .leading)
+      Text(status).font(.nextBold(15)).lineLimit(2).minimumScaleFactor(0.75).frame(width: statusWidth, height: 38, alignment: .leading)
         .foregroundStyle(Palette.strong).help(status)
     }
   }
 
   @ViewBuilder var notice: some View {
-    if let message = monitor.folderError ?? monitor.failure ?? (monitor.task != nil ? monitor.cameraError : nil) {
-      Label(message, systemImage: "exclamationmark.triangle")
-        .foregroundStyle(Palette.hornbill)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 8)
+    if !monitor.notices.isEmpty {
+      VStack(alignment: .leading, spacing: 6) {
+        ForEach(monitor.notices, id: \.self) { message in
+          Label(message, systemImage: "exclamationmark.triangle").lineLimit(3).help(message)
+        }
+      }
+      .foregroundStyle(Palette.hornbill)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 18)
+      .padding(.vertical, 8)
     }
+  }
+
+  func position(compact: Bool) -> some View {
+    Diagram(position: monitor.position ?? Board.initial, latest: monitor.moves.last?.uci ?? "",
+            rotated: monitor.rotated, compact: compact)
   }
 
   var board: some View {
-    VStack(spacing: 0) {
-      Diagram(position: monitor.position ?? Board.initial, latest: monitor.moves.last?.uci ?? "", rotated: monitor.rotated)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-      HStack(spacing: 10) {
-        RotateButton(monitor: monitor).frame(minHeight: 28)
+    position(compact: false).frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  var statusBar: some View {
+    HStack(spacing: 12) {
+      if monitor.screen == .board {
+        RotateButton(monitor: monitor)
         if let last = monitor.last {
-          Text(last.packet.label).lineLimit(1)
-          Text(last.clock).font(.digits(14))
+          Text(last.packet.label)
+          Text(last.clock).font(.digits(14)).fixedSize()
         }
-        Spacer(minLength: 4)
-        if !monitor.boardName.isEmpty { Text(monitor.boardName).lineLimit(1).help(monitor.boardName) }
+      }
+      if monitor.screen == .games { GamesReport(analysis: monitor.analysis, report: monitor.report) }
+      Spacer(minLength: 0)
+      if monitor.screen == .board {
+        if !monitor.boardName.isEmpty { Text(monitor.boardName).help(monitor.boardName) }
         if let url = monitor.file { FinderButton(folder: url, monitor: monitor).labelStyle(.iconOnly) }
       }
-      .buttonStyle(.borderless)
-      .font(.callout)
-      .foregroundStyle(Palette.muted)
-      .padding(.horizontal, 8)
-      .frame(height: 32)
+      HotkeysButton(hint: true).fixedSize()
     }
+    .lineLimit(1)
+    .buttonStyle(.borderless)
+    .font(.callout)
+    .foregroundStyle(Palette.muted)
+    .padding(.horizontal, 20)
+    .frame(height: 34)
+    .background(Palette.understory)
   }
 
   @ViewBuilder func camera(_ layout: GameLayout) -> some View {
-    let width = layout.previewWidth
-    let height = width * 9 / 16
+    let width = layout.previewWidth(for: previewWidth)
+    let height = width * GameLayout.previewRatio
     if monitor.showPreview {
       HStack(spacing: 12) {
         VStack(alignment: .leading, spacing: 5) {
@@ -131,7 +239,7 @@ struct Panel: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         Spacer(minLength: 0)
-        Preview(viewfinder: monitor.viewfinder).frame(width: width, height: height)
+        Preview(viewfinder: monitor.viewfinder, layout: layout, savedWidth: $previewWidth)
       }
     } else if monitor.beforeFirstMove && !monitor.finishing && (monitor.settingUp || monitor.task != nil) {
       VStack(spacing: 7) {
@@ -149,12 +257,37 @@ struct Panel: View {
     }
   }
 
+  var clockView: some View {
+    GeometryReader { area in
+      let side = min(192, area.size.width * 0.23, area.size.height * 0.27)
+      VStack(spacing: 8) {
+        MacTime(tenths: monitor.file != nil && monitor.task != nil)
+        HStack(alignment: .bottom, spacing: 8) {
+          position(compact: true).frame(width: side, height: side)
+          Spacer(minLength: 0)
+          VStack(alignment: .trailing, spacing: 6) {
+            if let status = monitor.cameraStatus, !monitor.finishing {
+              Text(status.rawValue).font(.nextBold(14)).foregroundStyle(Palette.pandan)
+            }
+            if monitor.showPreview {
+              Preview(viewfinder: monitor.viewfinder, layout: GameLayout(size: area.size), savedWidth: $previewWidth)
+            }
+          }
+        }
+      }
+    }
+    .padding(.horizontal, 22)
+    .padding(.bottom, 18)
+  }
+
   var inspector: some View {
     Group {
       if monitor.settingUp {
         Setup(monitor: monitor, form: $monitor.form).frame(maxHeight: setupHeight)
       } else {
-        Scoresheet(moves: monitor.moves.map { Turn(san: $0.san, clock: $0.time.clock) }, pairing: monitor.pairing)
+        Scoresheet(moves: monitor.moves.map {
+          Turn(san: $0.san, uci: $0.uci, clock: $0.time.clock, monotonic: $0.time.monotonic)
+        }, pairing: monitor.pairing)
       }
     }
     .background(Palette.raised)
@@ -203,19 +336,17 @@ struct Panel: View {
       notice
       switch monitor.screen {
       case .clock:
-        MacTime().padding(.horizontal, 22)
-        if let status = monitor.cameraStatus {
-          Text(status.rawValue).foregroundStyle(Palette.pandan).padding(.bottom, 10)
-        }
+        clockView
       case .games:
         if let game = monitor.review {
-          Review(game: game)
+          Review(game: game, analysis: monitor.analysis).id(game.issue)
         } else {
           Games(monitor: monitor)
         }
       case .board:
         workspace
       }
+      if monitor.screen != .clock { statusBar }
     }
     .toolbar {
       if #available(macOS 26, *) {
@@ -225,15 +356,13 @@ struct Panel: View {
         ToolbarItem(placement: .navigation) { navigation }
         ToolbarItem { Spacer() }
       }
-      ToolbarItem(placement: .primaryAction) {
-        HStack(spacing: 16) { GameActions(monitor: monitor) }
-          .labelStyle(.iconOnly)
-      }
+      ToolbarItemGroup(placement: .primaryAction) { GameActions(monitor: monitor) }
     }
     .buttonBorderShape(.roundedRectangle(radius: 5))
-    .tint(Palette.pandan)
+    .sheet(item: $monitor.correcting) { CorrectionForm(monitor: monitor, game: $0) }
     .frame(minWidth: 450, maxWidth: .infinity, minHeight: 370, maxHeight: .infinity)
-    .scoresheetStyle()
+    .onGeometryChange(for: CGFloat.self) { min($0.size.width, Space.enough) } action: { space.fit($0) }
     .task(id: monitor.previewID) { await monitor.preview(monitor.previewID) }
+    .task(id: monitor.showPreview) { await monitor.updatePreview() }
   }
 }

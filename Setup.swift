@@ -4,42 +4,21 @@ struct Setup: View {
   @ObservedObject var monitor: Monitor
   @Binding var form: GameForm
 
-  func field(_ label: String, _ text: Binding<String>, player: Bool = false) -> some View {
-    VStack(alignment: .leading, spacing: 5) {
-      Text(label).foregroundStyle(Palette.mist)
-      HStack(spacing: 4) {
-        if player { Text("P").foregroundStyle(Palette.muted) }
-        TextField(player ? "No." : "Game", text: text)
-          .accessibilityLabel(player ? label + " participant" : label)
-      }
-    }
-  }
-
-  var players: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack(alignment: .bottom, spacing: 10) {
-        field("White", $form.white, player: true)
-        Button {
-          (form.white, form.black) = (form.black, form.white)
-        } label: { Label("Swap colours", systemImage: "arrow.left.arrow.right") }
-          .labelStyle(.iconOnly)
-          .buttonStyle(.borderless)
-          .frame(width: 26, height: 28)
-          .help("Swap colours")
-        field("Black", $form.black, player: true)
-        field("Game", $form.number).disabled(form.test).frame(width: 58)
-      }
-      if form.test {
-        Text("Leave both players blank for a test.").font(.callout).foregroundStyle(Palette.muted)
-      } else if form.pairing == nil {
-        Text("Use two different player numbers and a game number above zero.")
-          .font(.callout).foregroundStyle(Palette.hornbill)
-      }
-    }
-  }
-
   var devices: some View {
-    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 12) {
+    let summary = monitor.settings.summary
+    return Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 12) {
+      GridRow {
+        Text("Details")
+        HStack(spacing: 8) {
+          Text(summary.isEmpty ? "None" : summary).lineLimit(1).help(summary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          Button("Edit game details", systemImage: "pencil") { form.editingDetails = true }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .help("Edit the event, venue, round and time control")
+            .popover(isPresented: $form.editingDetails, arrowEdge: .leading) { GameDetails(monitor: monitor) }
+        }
+      }
       GridRow {
         Text("Board")
         HStack(spacing: 8) {
@@ -55,7 +34,10 @@ struct Setup: View {
             .labelsHidden()
             .frame(maxWidth: .infinity, alignment: .leading)
           }
-          Button("Refresh devices", systemImage: "arrow.clockwise") { form.scan() }
+          Button("Refresh devices", systemImage: "arrow.clockwise") {
+            if monitor.folderError != nil { monitor.refresh() }
+            form.scan()
+          }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             .help("Refresh boards and cameras")
@@ -64,7 +46,7 @@ struct Setup: View {
       if let selected = form.selected {
         GridRow {
           Text("Name")
-          TextField(selected.product, text: $form.name).accessibilityLabel("Board display name")
+          Field(label: "Board display name", text: $form.name, prompt: selected.product)
         }
         if !selected.isDGT { Text("Use a board with the DGT serial protocol.").font(.callout) }
       }
@@ -91,8 +73,8 @@ struct Setup: View {
     VStack(alignment: .leading, spacing: 14) {
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-          Text("New game").font(.heading(26))
-          players
+          Text("New game").font(.heading(26)).foregroundStyle(Palette.pandan)
+          PlayerFields(players: $form.players)
           Divider().overlay(Palette.vine)
           devices
         }
@@ -104,27 +86,41 @@ struct Setup: View {
       Button {
         guard let board = form.selected else { return }
         board.name = form.name
-        monitor.connect(form.pairing, board: board)
+        monitor.connect(form.players.pairing, board: board)
       } label: {
         Label("Connect", systemImage: "cable.connector.horizontal")
           .font(.nextBold(17))
           .frame(maxWidth: .infinity, minHeight: 40)
-          .foregroundStyle(Palette.floor)
-          .background(canConnect ? Palette.pandan : Palette.muted, in: RoundedRectangle(cornerRadius: 7))
+          .foregroundStyle(canConnect ? Palette.floor : Palette.strong)
+          .background(canConnect ? Palette.pandan : Palette.vine, in: RoundedRectangle(cornerRadius: 7))
           .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .keyboardShortcut(.return, modifiers: .command)
+      .hotkey(.connect)
       .help("Connect and start the board log")
       .disabled(!canConnect)
       .padding(.horizontal, 18)
       .padding(.bottom, 16)
     }
-    .textFieldStyle(.roundedBorder)
     .controlSize(.regular)
     .onChange(of: form.selected) { form.name = form.selected?.name ?? "" }
-    .onChange(of: [form.white, form.black].sorted()) {
-      form.updateNumber(in: monitor.games)
+    .onChange(of: [form.players.white, form.players.black].sorted()) {
+      form.players.updateNumber(in: monitor.games)
     }
+  }
+}
+
+struct GameDetails: View {
+  @ObservedObject var monitor: Monitor
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      Text("Game details").font(.heading(20)).foregroundStyle(Palette.pandan)
+      TagFields { tag in Binding { monitor.settings.tags[text: tag] } set: { monitor.save($0, as: tag) } }
+      Text("Saved with each new game until you change them.").font(.callout).foregroundStyle(Palette.muted)
+    }
+    .padding(18)
+    .frame(width: 340)
+    .presentationBackground(Palette.raised)
   }
 }

@@ -8,14 +8,22 @@ enum GameTag: String, CaseIterable {
   }
 }
 
+extension [GameTag: String] {
+  subscript(text tag: GameTag) -> String {
+    get { self[tag] ?? "" }
+    set { self[tag] = newValue.isEmpty ? nil : newValue }
+  }
+}
+
 struct RecordingSettings: Equatable {
   var folder: URL?
-  private(set) var tags = [GameTag: String]()
+  var tags = [GameTag: String]()
   var root: URL { folder ?? Recording.root }
 
-  subscript(_ tag: GameTag) -> String {
-    get { tags[tag] ?? "" }
-    set { tags[tag] = newValue.isEmpty ? nil : newValue }
+  var summary: String {
+    GameTag.allCases.compactMap { tag in
+      tags[tag].map { tag == .round ? "\(tag.label) \($0)" : $0 }
+    }.joined(separator: ", ")
   }
 
   func validateFolder() throws {

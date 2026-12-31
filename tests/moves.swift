@@ -132,7 +132,7 @@ func moveTests(_ packet: Packet) async throws {
   }
   func begin() throws -> Recording {
     monitor = Monitor()
-    let root = Bundle.main.bundleURL.appendingPathComponent("trial-\(UUID().uuidString)")
+    let root = trialFolder()
     let connection = Reading(date: Date(timeIntervalSince1970: 0), monotonic: 0, packet: packet, position: nil)
     monitor.pairing = Pairing(white: 21, black: 42, game: 3)
     let log = try Recording(root: root, start: connection, pairing: monitor.pairing)
@@ -167,9 +167,10 @@ func moveTests(_ packet: Packet) async throws {
   monitor.goBack()
   precondition(monitor.screen == .board && monitor.showPreview)
   precondition(monitor.task?.isCancelled == false && monitor.file == log.folder)
-  try play("e2. e4P e4. e2P")
+  try clockTests(monitor, play: play)
   let resetGame = try RecordedGame.list(in: root)
   precondition(resetGame.first?.issue == nil && resetGame.first?.start == initialTime)
+  guard resetGame.first?.hasMoves == false else { throw BoardError(message: "A takeback left an empty replay") }
   try play("a2.")
   let lift = monitor.last!
   try play("a3P e1. d5K e8. e4k e4.")

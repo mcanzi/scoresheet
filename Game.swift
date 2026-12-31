@@ -9,6 +9,11 @@ struct Move {
   let fen: String
 }
 
+struct Position: Decodable, Equatable {
+  let fen: String
+  let cells: [UInt8]
+}
+
 @MainActor
 final class Game {
   enum State: Equatable { case waiting, ready, pending, result(Outcome) }
@@ -34,17 +39,40 @@ final class Game {
     let source = try String(contentsOf: path, encoding: .utf8)
     guard let context = JSContext(), let rules = context.evaluateScript(source + """
 
-      ;((fen, square, target) => {
-        const board = new Chess(fen || DEFAULT_POSITION);
-        const match = board.moves({square, verbose: true}).find(move =>
-          move.after.split(' ')[0].replaceAll('/', '').replace(/[1-8]/g, n => '.'.repeat(Number(n))) === target
-        );
-        return match ? JSON.stringify(match) : '';
+      ;({
+        cells(fen) {
+          return fen.split(' ')[0].replaceAll('/', '').replace(/[1-8]/g, n => '.'.repeat(Number(n)));
+        },
+        choice(fen, square, target) {
+          const board = new Chess(fen || DEFAULT_POSITION);
+          const match = board.moves({square, verbose: true}).find(move => this.cells(move.after) === target);
+          return match ? JSON.stringify(match) : '';
+        },
+        replay(turns, pieces) {
+          const board = new Chess();
+          const positions = [];
+          for (const [san, uci] of turns) {
+            let move;
+            try { move = board.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.slice(4)}); } catch { break; }
+            if (move.lan !== uci || move.san !== san) break;
+            positions.push({fen: move.after, cells: Array.from(this.cells(move.after), piece => pieces.indexOf(piece))});
+          }
+          return JSON.stringify(positions);
+        }
       })
       """), context.exception == nil, rules.isObject else {
       throw BoardError(message: "Could not load the chess rules.")
     }
     self.rules = rules
+  }
+
+  func replay(_ turns: [Turn]) throws -> [Position] {
+    let pairs = turns.map { [$0.san, $0.uci] }
+    guard let result = rules.invokeMethod("replay", withArguments: [pairs, Board.pieces]),
+          result.isString, let json = result.toString() else {
+      throw BoardError(message: "Could not replay the moves.")
+    }
+    return try JSONDecoder().decode([Position].self, from: Data(json.utf8))
   }
 
   private func choice(for position: [UInt8], at ply: Int) throws -> Choice? {
@@ -62,7 +90,7 @@ final class Game {
     guard let source, destination else { return nil }
     let cells = position.map { Board.pieces[Int($0)] }.joined()
     let args = [last?.fen ?? "", Board.name(source), cells]
-    guard let result = rules.call(withArguments: args), result.isString, let json = result.toString() else {
+    guard let result = rules.invokeMethod("choice", withArguments: args), result.isString, let json = result.toString() else {
       throw BoardError(message: "Could not read the legal moves.")
     }
     if json.isEmpty { return nil }

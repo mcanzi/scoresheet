@@ -4,8 +4,6 @@ import TabularData
 enum Outcome: String, CaseIterable {
   case white = "1-0", black = "0-1", draw = "1/2-1/2"
 
-  var shortcut: Character { Character(label.prefix(1).lowercased()) }
-
   init?(centre position: [UInt8]) {
     let kings = position.indices.filter { Board.isKing(position[$0]) }
     guard kings.count == 2, position[kings[0]] != position[kings[1]] else { return nil }
@@ -35,42 +33,53 @@ struct Pairing: Equatable {
     self.game = game
   }
 
+  func between(_ one: Int, _ other: Int) -> Bool { (white, black) == (one, other) || (white, black) == (other, one) }
+
   var following: Self? { Self(white: black, black: white, game: game + 1) }
 
   static func next(white: Int, black: Int, in history: [RecordedGame]) -> Int {
     for entry in history {
       guard let pair = entry.played else { continue }
-      if (pair.white == white && pair.black == black) || (pair.black == white && pair.white == black) {
-        return pair.game + 1
-      }
+      if pair.between(white, black) { return pair.game + 1 }
     }
     return 1
   }
 
-  var label: String { "Game \(game)    White P\(white)    Black P\(black)" }
+  var codes: (white: String, black: String) { ("P\(white)", "P\(black)") }
+  var label: String { "Game \(game)    White \(codes.white)    Black \(codes.black)" }
 
   func winner(_ outcome: Outcome) -> String {
     switch outcome {
-    case .white: "P\(white)"
-    case .black: "P\(black)"
+    case .white: codes.white
+    case .black: codes.black
     case .draw: "draw"
     }
   }
 }
 
-struct RecordedGame {
+struct RecordedGame: Identifiable {
   let folder: URL
+  var id: URL { folder }
   let start: String
   private let milliseconds: Int64
   let opening: String
   let pairing: Pairing?
-  let event: String?
-  let venue: String?
+  let tags: [GameTag: String]
   let board: String?
   let hasVideo: Bool
+  let hasMoves: Bool
+  var analysed: Bool
   let outcome: Outcome?
   let issue: String?
+  let readable: Bool
 
+  var day: String { String(start.prefix(10)) }
+  var time: String { String(start.dropFirst(11).prefix(8)) }
+  var result: String { outcome?.label ?? "No result" }
+  var untitled: String { readable ? "Test game" : "Unknown players" }
+  var title: String { pairing?.label ?? (start.isEmpty ? folder.lastPathComponent : untitled) }
+  var reviewable: Bool { hasVideo || hasMoves }
+  var unresolved: Bool { issue?.contains(Self.pending) == true }
   var played: Pairing? { opening.isEmpty && outcome == nil ? nil : pairing }
 
   private static let info = "game.csv"
@@ -80,25 +89,38 @@ struct RecordedGame {
   private static let extended = columns + GameTag.allCases.map(\.rawValue)
   private static let types = Dictionary(uniqueKeysWithValues: extended.map { ($0, CSVType.string) })
 
-  static func save(in folder: URL, pairing: Pairing?, outcome: Outcome? = nil, tags: [GameTag: String] = [:]) throws {
-    let players = pairing.map { "\($0.game),P\($0.white),P\($0.black)" } ?? ",,"
+  static func save(in folder: URL, pairing: Pairing?, outcome: Outcome? = nil, tags: [GameTag: String] = [:], keepingDamaged: Bool = false) throws {
+    let players = pairing.map { "\($0.game),\($0.codes.white),\($0.codes.black)" } ?? ",,"
     let winner = outcome.flatMap { pairing?.winner($0) } ?? ""
     var row = "\(players),\(outcome?.rawValue ?? ""),\(winner)"
     let header = (tags.isEmpty ? columns : extended).joined(separator: ",")
     if !tags.isEmpty {
-      for tag in GameTag.allCases {
-        let value = (tags[tag] ?? "").replacingOccurrences(of: "\"", with: "\"\"")
-        row += ",\"\(value)\""
-      }
+      for tag in GameTag.allCases { row += "," + (tags[tag] ?? "").quoted }
     }
-    try "\(header)\n\(row)\n".write(to: folder.appendingPathComponent(info), atomically: true, encoding: .utf8)
+    let file = folder.appendingPathComponent(info)
+    let text = "\(header)\n\(row)\n"
+    guard keepingDamaged else { return try text.write(to: file, atomically: true, encoding: .utf8) }
+    let files = FileManager.default
+    let repaired = folder.appendingPathComponent("game-repaired.csv")
+    let damaged = folder.appendingPathComponent("game-damaged-\(Int(Date().timeIntervalSince1970 * 1000)).csv")
+    defer { try? files.removeItem(at: repaired) }
+    try text.write(to: repaired, atomically: true, encoding: .utf8)
+    try files.moveItem(at: file, to: damaged)
+    do {
+      try files.moveItem(at: repaired, to: file)
+    } catch {
+      try files.moveItem(at: damaged, to: file)
+      throw error
+    }
   }
+
+  var information: String? { try? String(contentsOf: folder.appendingPathComponent(Self.info), encoding: .utf8) }
 
   static func warn(in folder: URL, warning: String) throws {
     try warning.write(to: folder.appendingPathComponent(alert), atomically: true, encoding: .utf8)
   }
 
-  private static func details(_ url: URL) throws -> (Pairing?, Outcome?, String?, String?) {
+  private static func details(_ url: URL) throws -> (Pairing?, Outcome?, [GameTag: String]) {
     let invalid = BoardError(message: "Check game.csv")
     let table = try DataFrame(contentsOfCSVFile: url, types: types, options: CSVReadingOptions(nilEncodings: [""]))
     let names = table.columns.map(\.name)
@@ -106,14 +128,14 @@ struct RecordedGame {
     let cells = table.columns.map { $0[0] as? String ?? "" }
     let result = Outcome(rawValue: cells[3])
     guard cells[3].isEmpty || result != nil else { throw invalid }
-    let event = names == extended ? table[GameTag.event.rawValue][0] as? String : nil
-    let venue = names == extended ? table[GameTag.venue.rawValue][0] as? String : nil
-    if cells.prefix(3).allSatisfy(\.isEmpty), cells[4].isEmpty { return (nil, result, event, venue) }
+    var tags = [GameTag: String]()
+    if names == extended { for tag in GameTag.allCases { tags[text: tag] = table[tag.rawValue][0] as? String ?? "" } }
+    if cells.prefix(3).allSatisfy(\.isEmpty), cells[4].isEmpty { return (nil, result, tags) }
     guard let game = Int(cells[0]), cells[1].first == "P", cells[2].first == "P",
           let white = Int(cells[1].dropFirst()), let black = Int(cells[2].dropFirst()),
           let pair = Pairing(white: white, black: black, game: game),
           cells[4] == (result.map(pair.winner) ?? "") else { throw invalid }
-    return (pair, result, event, venue)
+    return (pair, result, tags)
   }
 
   static func list(in root: URL) throws -> [Self] {
@@ -130,18 +152,25 @@ struct RecordedGame {
       var start = ""
       var opening = ""
       var pairing: Pairing?
-      var event: String?
-      var venue: String?
+      var tags = [GameTag: String]()
       var board: String?
+      var hasMoves = false
+      var analysed = false
       var outcome: Outcome?
+      var readable = true
       var warnings = [String]()
-      do {
+      func beginning(of url: URL) throws -> [Substring] {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        return String(decoding: try file.read(upToCount: 512) ?? Data(), as: UTF8.self).split(whereSeparator: \.isNewline)
+      }
+      func inspect(_ read: () throws -> Void) {
+        do { try read() }
+        catch { warnings.append(error.localizedDescription) }
+      }
+      inspect {
         func readStart(_ url: URL) throws {
-          let file = try FileHandle(forReadingFrom: url)
-          let header = try file.read(upToCount: 512)
-          try file.close()
-          let rows = header.map { String(decoding: $0, as: UTF8.self).split(separator: "\n") }
-          let fields = rows?.dropFirst().first?.split(separator: ",", omittingEmptySubsequences: false)
+          let fields = try beginning(of: url).dropFirst().first?.split(separator: ",", omittingEmptySubsequences: false)
           guard let fields, fields.count >= 3, fields[0].count >= 19, let time = Int64(fields[1]),
                 UInt64(fields[2]) != nil else {
             throw BoardError(message: "Missing start time in \(url.lastPathComponent)")
@@ -159,24 +188,33 @@ struct RecordedGame {
         }
         let lift = folder.appendingPathComponent(Recording.start)
         if !opening.isEmpty, files.fileExists(atPath: lift.path) { try readStart(lift) }
-      } catch {
-        warnings.append(error.localizedDescription)
       }
-      do {
-        if files.fileExists(atPath: url.path) { (pairing, outcome, event, venue) = try details(url) }
-        func note(_ name: String) throws -> String? {
-          let path = folder.appendingPathComponent(name)
-          return files.fileExists(atPath: path.path) ? try String(contentsOf: path, encoding: .utf8) : nil
+      inspect {
+        guard files.fileExists(atPath: url.path) else { return }
+        readable = false
+        (pairing, outcome, tags) = try details(url)
+        readable = true
+      }
+      inspect {
+        if files.fileExists(atPath: folder.appendingPathComponent(Recording.moves).path) {
+          hasMoves = !opening.isEmpty
+          let turns = try Turn.read(in: folder)
+          hasMoves = hasMoves || !turns.isEmpty
+          analysed = turns.contains { $0.evaluation != nil }
+        } else if !opening.isEmpty {
+          warnings.append("Missing \(Recording.moves).")
         }
-        board = try note(Recording.device)
-        if let warning = try note(alert) { warnings.append(warning) }
-      } catch {
-        warnings.append(error.localizedDescription)
       }
+      func note(_ name: String) throws -> String? {
+        let path = folder.appendingPathComponent(name)
+        return files.fileExists(atPath: path.path) ? try String(contentsOf: path, encoding: .utf8) : nil
+      }
+      inspect { board = try note(Recording.device) }
+      inspect { if let warning = try note(alert) { warnings.append(warning) } }
       let issue = warnings.isEmpty ? nil : warnings.joined(separator: " ")
       return Self(folder: folder, start: start, milliseconds: milliseconds, opening: opening,
-                  pairing: pairing, event: event, venue: venue, board: board, hasVideo: Video.exists(in: folder),
-                  outcome: outcome, issue: issue)
+                  pairing: pairing, tags: tags, board: board, hasVideo: Video.exists(in: folder),
+                  hasMoves: hasMoves, analysed: analysed, outcome: outcome, issue: issue, readable: readable)
     }.sorted { $0.milliseconds > $1.milliseconds }
   }
 }

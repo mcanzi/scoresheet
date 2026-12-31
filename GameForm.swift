@@ -1,41 +1,32 @@
 import Foundation
 
 struct GameLayout {
+  static let previewRatio: CGFloat = 9 / 16
   let stacked: Bool
   let inspectorWidth: CGFloat
   let previewWidth: CGFloat
+  private let maximumPreview: CGFloat
   let clockHeight: CGFloat
 
   init(size: CGSize) {
     stacked = size.width < 660
     inspectorWidth = stacked ? size.width : min(440, max(320, size.width * 0.39))
     previewWidth = min(200, inspectorWidth * 0.51, max(126, size.height * 0.30))
+    maximumPreview = min(inspectorWidth - 140, size.height * 0.52, size.width * 0.52)
     clockHeight = min(96, max(60, size.height * 0.15))
+  }
+
+  func previewWidth(for requested: CGFloat) -> CGFloat {
+    min(maximumPreview, requested == 0 ? previewWidth : max(96, requested))
   }
 }
 
-struct GameForm {
+struct Players {
   var white = ""
   var black = ""
   var number = "1"
-  var ports = [BoardPort]()
-  var selected: BoardPort?
-  private var lastCamera: String?
-  var cameraID: String? {
-    didSet {
-      cameraHint = nil
-      if cameraID != oldValue { authorizedID = nil }
-      if let cameraID { lastCamera = cameraID }
-    }
-  }
-  var cameras = [Camera]() {
-    didSet { cameraHint = nil }
-  }
-  private(set) var cameraHint: String?
-  var authorizedID: String?
-  var cameraError: String?
-  var name = ""
-  var error: String?
+  var test: Bool { white.isEmpty && black.isEmpty }
+  var valid: Bool { test || pairing != nil }
 
   var pairing: Pairing? {
     get {
@@ -56,9 +47,30 @@ struct GameForm {
       number = "1"
     }
   }
+}
 
-  var test: Bool { white.isEmpty && black.isEmpty }
-  var canConnect: Bool { selected != nil && (test || pairing != nil) && cameraID == authorizedID }
+struct GameForm {
+  var players = Players()
+  var ports = [BoardPort]()
+  var selected: BoardPort?
+  private var lastCamera: String?
+  var cameraID: String? {
+    didSet {
+      cameraHint = nil
+      if cameraID != oldValue { authorizedID = nil }
+      if let cameraID { lastCamera = cameraID }
+    }
+  }
+  var cameras = [Camera]() {
+    didSet { cameraHint = nil }
+  }
+  private(set) var cameraHint: String?
+  var authorizedID: String?
+  var cameraError: String?
+  var name = ""
+  var editingDetails = false
+  var error: String?
+  var canConnect: Bool { selected != nil && players.valid && cameraID == authorizedID }
 
   mutating func toggleVideo() {
     cameraError = nil
