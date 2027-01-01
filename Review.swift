@@ -143,10 +143,10 @@ struct Review: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
-  func steps(_ width: CGFloat) -> some View {
+  func steps(_ width: CGFloat, spacing: CGFloat = 8) -> some View {
     let ply = (playback.selected ?? -1) + 1
     let last = playback.turns.indices.last
-    return HStack(spacing: 16) {
+    return HStack(spacing: spacing) {
       Button("Starting position", systemImage: "backward.end.fill") { playback.seek(nil) }
         .disabled(ply == 0)
       Button("Previous move", systemImage: "chevron.left") { playback.step(-1) }
@@ -175,7 +175,6 @@ struct Review: View {
       .hotkey(.evaluations)
       .help(showEvaluations ? "Hide the evaluations" : "Show the evaluations")
       .foregroundStyle(showEvaluations ? Palette.pandan : Palette.muted)
-      .frame(width: 20)
   }
 
   var controls: some View {
@@ -183,12 +182,12 @@ struct Review: View {
       if playback.analysed {
         ViewThatFits(in: .horizontal) {
           HStack(spacing: 12) {
-            Color.clear.frame(width: 20, height: 1)
+            Color.clear.frame(width: ControlButtonStyle.iconSize, height: 1)
             steps(176).frame(maxWidth: .infinity)
             toggle
           }
           HStack(spacing: 12) {
-            steps(120).frame(maxWidth: .infinity)
+            steps(120, spacing: 2).frame(maxWidth: .infinity)
             toggle
           }
         }
@@ -196,9 +195,7 @@ struct Review: View {
         steps(96)
       }
     }
-    .buttonStyle(.plain)
-    .labelStyle(.iconOnly)
-    .frame(minHeight: 28)
+    .iconButtons()
   }
 
   var notation: some View {

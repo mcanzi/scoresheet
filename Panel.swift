@@ -13,11 +13,17 @@ private struct Blur: NSViewRepresentable {
 }
 
 struct Backdrop: View {
-  static let opacity = 0.8
-  @Environment(\.accessibilityReduceTransparency) private var solid
+  static let opacity = 0.7
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.colorSchemeContrast) private var contrast
 
   var body: some View {
-    Palette.floor.opacity(solid ? 1 : Self.opacity)
+    Self.surface(reduceTransparency: reduceTransparency, contrast: contrast)
+  }
+
+  static func surface(reduceTransparency: Bool, contrast: ColorSchemeContrast) -> some View {
+    let solid = reduceTransparency || contrast == .increased
+    return Palette.floor.opacity(solid ? 1 : opacity)
       .background { if !solid { Blur() } }
       .ignoresSafeArea()
   }
@@ -25,7 +31,7 @@ struct Backdrop: View {
 
 extension View {
   func scoresheetStyle(_ light: Bool) -> some View {
-    font(.custom("AtkinsonHyperlegibleNext-Regular", fixedSize: 16))
+    font(.nextRegular)
       .foregroundStyle(Palette.strong)
       .tint(Palette.pandan)
       .background(Backdrop())
@@ -35,6 +41,7 @@ extension View {
 }
 
 extension Font {
+  static let nextRegular = Font.custom("AtkinsonHyperlegibleNext-Regular", fixedSize: 16)
   static func heading(_ size: CGFloat) -> Font { .custom("ThemeSerif-Bold", fixedSize: size) }
   static func nextBold(_ size: CGFloat) -> Font { .custom("AtkinsonHyperlegibleNext-Bold", fixedSize: size) }
   static func digits(_ size: CGFloat) -> Font { .custom("AtkinsonHyperlegibleMono-Regular", fixedSize: size) }
@@ -84,21 +91,24 @@ struct Preview: View {
     return layout.previewWidth(for: max(1, layout.previewWidth(for: savedWidth) - change))
   }
 
+  private func resetSize() { savedWidth = 0 }
+
   var body: some View {
     let size = width(drag)
     HStack(alignment: .top, spacing: 2) {
       Image(systemName: "arrow.up.left.and.arrow.down.right")
-        .font(.system(size: 12, weight: .medium))
+        .font(.system(size: 16, weight: .medium))
         .foregroundStyle(Palette.muted)
-        .frame(width: 22, height: 22)
+        .frame(width: ControlButtonStyle.iconSize, height: ControlButtonStyle.iconSize)
         .contentShape(Rectangle())
         .gesture(DragGesture(coordinateSpace: .global)
           .updating($drag) { value, state, _ in state = value.translation }
           .onEnded { savedWidth = width($0.translation) })
-        .onTapGesture(count: 2) { savedWidth = 0 }
+        .onTapGesture(count: 2, perform: resetSize)
         .help("Drag to resize the preview. Double click to reset.")
         .accessibilityLabel("Camera preview size")
         .accessibilityValue("\(Int(size)) points")
+        .accessibilityAction(named: "Reset preview size", resetSize)
         .accessibilityAdjustableAction { direction in
           savedWidth = layout.previewWidth(for: size + (direction == .increment ? 20 : -20))
         }
@@ -200,29 +210,44 @@ struct Panel: View {
     position(compact: false).frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
-  var statusBar: some View {
-    HStack(spacing: 12) {
-      if monitor.screen == .board {
-        RotateButton(monitor: monitor)
-        if let last = monitor.last {
-          Text(last.packet.label)
-          Text(last.clock).font(.digits(14)).fixedSize()
-        }
+  var statusDetails: some View {
+    HStack(spacing: 10) {
+      if monitor.screen == .board, let last = monitor.last {
+        Text(last.packet.label)
+        Text(last.clock).font(.digits(14)).fixedSize()
       }
       if monitor.screen == .games { GamesReport(analysis: monitor.analysis, report: monitor.report) }
       Spacer(minLength: 0)
-      if monitor.screen == .board {
-        if !monitor.boardName.isEmpty { Text(monitor.boardName).help(monitor.boardName) }
-        if let url = monitor.file { FinderButton(folder: url, monitor: monitor).labelStyle(.iconOnly) }
+      if monitor.screen == .board && !monitor.boardName.isEmpty {
+        Text(monitor.boardName).help(monitor.boardName)
       }
-      HotkeysButton(hint: true).fixedSize()
     }
-    .lineLimit(1)
-    .buttonStyle(.borderless)
-    .font(.callout)
     .foregroundStyle(Palette.muted)
-    .padding(.horizontal, 20)
-    .frame(height: 34)
+  }
+
+  func statusRows(stacked: Bool) -> some View {
+    VStack(spacing: 5) {
+      if stacked { statusDetails }
+      HStack(spacing: 10) {
+        if monitor.screen == .board { RotateButton(monitor: monitor) }
+        if stacked { Spacer() } else { statusDetails }
+        if monitor.screen == .board, let url = monitor.file {
+          FinderButton(folder: url, monitor: monitor).labelStyle(.iconOnly)
+        }
+        HotkeysButton(hint: true).fixedSize()
+      }
+    }
+  }
+
+  var statusBar: some View {
+    ViewThatFits(in: .horizontal) {
+      statusRows(stacked: false)
+      statusRows(stacked: true)
+    }
+    .buttonStyle(ControlButtonStyle(bordered: true))
+    .foregroundStyle(Palette.pandan)
+    .lineLimit(1)
+    .padding(16)
     .background(Palette.understory)
   }
 
@@ -243,7 +268,7 @@ struct Panel: View {
       }
     } else if monitor.beforeFirstMove && !monitor.finishing && (monitor.settingUp || monitor.task != nil) {
       VStack(spacing: 7) {
-        Image(systemName: "video.slash").font(.system(size: 22, weight: .regular))
+        Image(systemName: "video.slash").font(.system(size: 22, weight: .regular)).accessibilityHidden(true)
         Text(monitor.cameraCaption).font(.callout).multilineTextAlignment(.center)
       }
       .foregroundStyle(Palette.muted)

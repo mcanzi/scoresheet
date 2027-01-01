@@ -96,7 +96,7 @@ func evaluationTests(_ packet: Packet) async throws {
 }
 
 @MainActor
-private final class Stage {
+final class Stage {
   private let window: NSWindow
 
   init(_ view: some View, _ size: CGSize) {
@@ -165,5 +165,12 @@ private func reviewTests(_ packet: Packet) async throws {
     try await waitUntil("The analysis did not finish") { finished && playback.turns[0].evaluation?.depth == 3 }
     try expect(playback.selected, 2, "The selected move after an analysis")
     try expect(other.moveProblem, nil, "Another open game after an analysis")
+    let narrow = Playback()
+    let compact = Stage(Review(game: game, analysis: analysis, playback: narrow).defaultAppStorage(defaults),
+                        CGSize(width: 696, height: 600))
+    defer { compact.close() }
+    try await waitUntil("The narrow review did not open") { narrow.analysed }
+    try await compact.drag((291, 454))
+    try expect(shown(), true, "The whole chart button fits beside the moves in the narrowest two column view")
   }
 }

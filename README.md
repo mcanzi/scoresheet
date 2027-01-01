@@ -39,11 +39,11 @@ stops the release and leaves an earlier zip as it was.
 
 ## Settings
 
-The kings circle each other for 2.4 seconds when Scoresheet opens. Reduce Motion in macOS skips
-the animation.
+The opening card appears in the centre of the screen. The kings follow a square with rounded corners at a constant speed
+for 2.4 seconds. Reduce Motion in macOS skips the animation.
 
 Open Scoresheet > Settings with Command and the comma key. Changes apply at once. Scoresheet starts in dark mode.
-The background of every window is 80% opaque and blurs what is behind it. Reduce transparency in the macOS accessibility settings makes it solid.
+Every window has a colour layer at 70% opacity over a blur. Reduce Transparency or Increase Contrast in macOS makes the background solid.
 Choose Light here or under View > Light mode, or press Shift, Command and T. The app remembers your choice. The board keeps the same
 colours in both modes.
 
@@ -53,6 +53,12 @@ the refresh arrow beside Board. The folder is locked during recording.
 
 Use default restores `~/Library/Application Support/Scoresheet/recordings/` for the installed app.
 The portable app defaults to `recordings/` beside the app. A folder you choose applies to both copies on this Mac.
+
+## Accessibility
+
+VoiceOver reads the board one rank at a time, starting at the top. Rotate changes the reading order along with the board.
+Each move includes the player colour, move number, notation and time. A bar marks the current move and selected games.
+In Keyboard shortcuts, each key and its action form one entry.
 
 ## Game details
 
@@ -69,7 +75,7 @@ game. Time control is a description of the physical clock. The app displays Mac 
 4. Camera starts at Off for each game. Select a camera and allow access when macOS asks.
    The crossed camera means video is off or unavailable.
    The preview below the controls shows the full frame. Check that the board and both clock displays are visible.
-   Drag the diagonal arrow beside the preview to resize it. Double click the arrow to restore the default.
+   Drag the diagonal arrow beside the preview to resize it. Double click the arrow or use the VoiceOver action Reset preview size to restore the default.
    Setup and Clock view share the size. Resizing leaves the saved video unchanged.
    Scoresheet saves nothing from the preview until you connect.
 5. Click Connect. The first board message starts the raw log and optional silent video. Wait for Ready

@@ -1,5 +1,14 @@
 # 0.2.0
 
+## Unreleased changes since 0.2.0
+
+- Scoresheet opens with a card in the centre of the screen. The kings move at a constant speed around a square with rounded corners.
+- Rotate and Keyboard shortcuts have larger labels and buttons. The icon buttons in New game, Games and Review are easier to click.
+- The window colour is 70% opaque. Grey text is lighter in dark mode. Increase Contrast and Reduce Transparency both give a solid background.
+- VoiceOver can read the board by rank and each shortcut with its action. A bar marks selected games and the current move.
+
+## Changes in 0.2.0
+
 - Games can be exported as PGN, with move times, the time control and evaluations. They can also be exported as one CSV table for R and Excel, with a row for every position.
 - Stockfish can analyse one game or several at once. It is optional and installed separately. The evaluations go into `moves.csv` after the recorded columns, which stay as they are.
 - Review shows the evaluations of an analysed game as a bar beside the board, a graph below it and a number beside the move. One button hides all three.

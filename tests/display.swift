@@ -23,6 +23,12 @@ func launchTests() throws {
   let width = start.pixelsWide
   let height = start.pixelsHigh
   precondition(Splash.duration >= 2 && width == 560 && height == 230)
+  let size = CGSize(width: width, height: height)
+  for screen in [CGRect(x: 0, y: 0, width: 1728, height: 1117), CGRect(x: -1920, y: 200, width: 1920, height: 1080)] {
+    let frame = CGRect(origin: Splash.origin(for: size, on: screen), size: size)
+    try expect(frame.midX, screen.midX, "Launch card horizontal centre")
+    try expect(frame.midY, screen.midY, "Launch card vertical centre")
+  }
   var lighter = 0
   var darker = 0
   for y in stride(from: 0, to: height, by: 2) {
@@ -38,19 +44,109 @@ func launchTests() throws {
   guard min(lighter, darker) > 20 else {
     throw BoardError(message: "The two kings did not exchange places beside the title")
   }
+  var centres = [CGPoint]()
+  for step in 0..<32 {
+    let frame = try snapshot(Splash(progress: Double(step) / 32))
+    var ink = 0.0
+    var centre = CGPoint.zero
+    for y in (height / 2 - 52)..<(height / 2 + 52) {
+      for x in 0..<(width / 2) {
+        let pixel = frame.colorAt(x: x, y: y)!
+        if pixel.alphaComponent > 0.9 && pixel.redComponent > 0.86 && pixel.blueComponent > 0.86 {
+          ink += 1
+          centre.x += Double(x)
+          centre.y += Double(y)
+        }
+      }
+    }
+    guard ink > 100 else { throw BoardError(message: "Missing white king at step \(step)") }
+    centres.append(CGPoint(x: centre.x / ink, y: centre.y / ink))
+  }
+  let steps = zip(centres, centres.dropFirst() + [centres[0]]).map { hypot($0.x - $1.x, $0.y - $1.y) }
+  guard steps.min()! > 4, steps.max()! - steps.min()! < 2 else {
+    throw BoardError(message: "Uneven launch motion. Steps range from \(steps.min()!) to \(steps.max()!) points")
+  }
   print("Launch window size, duration, rotating kings and stationary title passed")
+}
+
+@MainActor
+func boardDescriptionTests() throws {
+  let start = Diagram(position: Board.initial, latest: "", rotated: false)
+  try expect(start.spokenRank(3), "Rank 5, empty", "An empty rank")
+  let top = start.spokenRank(0)
+  guard top.hasPrefix("Rank 8, Black rook a8, Black knight b8"), top.contains("Black king e8") else {
+    throw BoardError(message: "The starting position reads \(top)")
+  }
+  var cells = Board.initial
+  cells.swapAt(52, 36)
+  let rotated = Diagram(position: cells, latest: "e2e4", rotated: true, compact: true)
+  try expect(rotated.spokenRank(3), "Rank 4, White pawn e4", "A pawn on the rotated board")
+  guard rotated.spokenRank(0).hasPrefix("Rank 1, White rook h1"), !rotated.spokenRank(1).contains("e2") else {
+    throw BoardError(message: "The spoken ranks do not follow the board")
+  }
+  print("Spoken ranks, rotation and empty squares passed")
+}
+
+@MainActor
+func statusBarTests(_ packet: Packet) async throws {
+  let monitor = Monitor()
+  let time = Reading(date: .now, monotonic: 1, packet: packet, position: Board.initial)
+  for (width, recording) in [(1080, false), (450, false), (450, true)] {
+    if recording {
+      monitor.last = time
+      monitor.boardName = String(repeating: "Board ", count: 100)
+      monitor.recording = try closedRecording(in: trialFolder(), start: time)
+    }
+    let view = Panel(monitor: monitor).statusBar.frame(width: CGFloat(width)).environment(\.colorScheme, .dark)
+    let image = try snapshot(view)
+    let height = image.pixelsHigh
+    for (name, x) in [("Rotate", 50), ("Keyboard shortcuts", width - 50)] {
+      let rows = (max(0, height - 52)..<height).filter { image.colorAt(x: x, y: $0)!.redComponent > 0.3 }
+      guard let first = rows.first, let last = rows.last, last - first >= 34 else {
+        throw BoardError(message: "\(name) has no visible 36 point button at width \(width)")
+      }
+      func red(_ inset: Int, _ row: Int) -> CGFloat {
+        let column = x < width / 2 ? inset : width - 1 - inset
+        return image.colorAt(x: column, y: row)!.redComponent
+      }
+      let side = (0..<50).first { red($0, (first + last) / 2) > 0.3 }
+      try expect(side, 16, "\(name) side margin at width \(width)")
+      try expect(height - last - 1, 16, "\(name) bottom margin at width \(width)")
+      if !recording { try expect(first, 16, "\(name) top margin") }
+      for inset in 18..<24 {
+        if (first...last).contains(where: { red(inset, $0) > 0.9 }) {
+          throw BoardError(message: "\(name) label touches the border at width \(width)")
+        }
+      }
+    }
+    let stage = Stage(view, CGSize(width: width, height: height))
+    defer { stage.close() }
+    for offset in [-16, 16] {
+      try await stage.drag((50, Double(height - 34 + offset)))
+      try expect(monitor.rotated, offset < 0, "Clicking Rotate \(offset) points from its centre at width \(width)")
+    }
+  }
+  print("Visible status buttons and repeated clicks near the edges passed")
 }
 
 @MainActor
 func contrastTests() throws {
   let measured: [(ColorScheme, over: String, window: [Double], selected: [Double])] = [
-    (.dark, "white", [42, 55, 57], [48, 56, 44]), (.light, "black", [224, 229, 231], [224, 228, 226])
+    (.dark, "white", [49, 59, 60], [53, 59, 48]), (.light, "black", [235, 240, 241], [227, 229, 227])
   ]
   let floors = [ColorScheme.dark, .light].map { scheme in resolved(Palette.floor, scheme).map { ($0 * 255).rounded() } }
-  let backdrop = NSHostingView(rootView: Backdrop().frame(width: 40, height: 40))
-  backdrop.layoutSubtreeIfNeeded()
   func blurs(_ view: NSView) -> [NSVisualEffectView] { [view as? NSVisualEffectView].compactMap { $0 } + view.subviews.flatMap(blurs) }
-  guard Backdrop.opacity == 0.8, floors == [[5, 20, 21], [232, 242, 244]], blurs(backdrop).map(\.material) == [.popover] else {
+  for (reduce, contrast) in [(false, ColorSchemeContrast.standard), (true, .standard), (false, .increased), (true, .increased)] {
+    let surface = Backdrop.surface(reduceTransparency: reduce, contrast: contrast).frame(width: 40, height: 40)
+    let backdrop = NSHostingView(rootView: surface)
+    backdrop.layoutSubtreeIfNeeded()
+    let solid = reduce || contrast == .increased
+    try expect(blurs(backdrop).map(\.material), solid ? [] : [.popover], "Window blur with reduced transparency \(reduce) and \(contrast) contrast")
+    if solid {
+      try expect(try snapshot(surface).colorAt(x: 20, y: 20)!.alphaComponent, 1, "Opaque accessibility background")
+    }
+  }
+  guard Backdrop.opacity == 0.7, floors == [[5, 20, 21], [232, 242, 244]] else {
     throw BoardError(message: "The background changed. Measure it over an all white and an all black window and update this test")
   }
   func light(_ colour: [Double]) -> Double {
@@ -59,15 +155,23 @@ func contrastTests() throws {
     }
   }
   for (scheme, over, window, selected) in measured {
-    for back in [window, selected, resolved(Palette.floor, scheme).map { $0 * 255 }] {
+    func check(_ text: Color, _ name: String, on back: [Double], minimum: Double = 4.5) throws {
+      let lights = [light(resolved(text, scheme)), light(back.map { $0 / 255 })]
+      let ratio = (lights.max()! + 0.05) / (lights.min()! + 0.05)
+      guard ratio >= minimum else { throw BoardError(message: "\(scheme) contrast of \(name) against \(back) over \(over) is \(ratio)") }
+    }
+    let solid = [Palette.floor, Palette.raised, Palette.understory].map { resolved($0, scheme).map { $0 * 255 } }
+    for back in [window, selected] + solid {
       for (name, text) in [("strong", Palette.strong), ("mist", Palette.mist), ("muted", Palette.muted), ("pandan", Palette.pandan), ("hornbill", Palette.hornbill)] {
-        let lights = [light(resolved(text, scheme)), light(back.map { $0 / 255 })]
-        let ratio = (lights.max()! + 0.05) / (lights.min()! + 0.05)
-        guard ratio >= 4.5 else { throw BoardError(message: "The contrast of \(name) over \(over) is \(ratio)") }
+        try check(text, name, on: back)
       }
     }
+    let pressed = resolved(Palette.vine, scheme).map { $0 * 255 }
+    try check(Palette.pandan, "pressed button", on: pressed)
+    try check(Palette.muted, "pressed icon", on: pressed, minimum: 3)
+    try check(Palette.mist, "pressed setup icon", on: pressed, minimum: 3)
   }
-  print("Text contrast over an all white and an all black window passed")
+  print("Text contrast on solid panels and over an all white and an all black window passed")
 }
 
 func paletteTests() throws {

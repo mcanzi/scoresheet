@@ -75,7 +75,7 @@ struct Games: View {
         Image(systemName: "video").foregroundStyle(Palette.muted).help("Includes video").accessibilityLabel("Includes video")
       }
       if game.reviewable { Button("Review") { monitor.review = game } }
-      FinderButton(folder: game.folder, monitor: monitor).labelStyle(.iconOnly).buttonStyle(.borderless)
+      FinderButton(folder: game.folder, monitor: monitor).iconButtons()
     }
     .padding(.horizontal, 20)
     .padding(.vertical, 12)
@@ -102,9 +102,8 @@ struct Games: View {
         ForEach(days.keys.sorted(by: >), id: \.self) { day in
           Button(day.isEmpty ? "Unknown date" : day) { monitor.selection = Set(days[day]!.map(\.folder)) }
             .buttonStyle(.plain)
-            .font(.heading(20)).foregroundStyle(Palette.pandan)
+            .sectionHeading(20)
             .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
-            .accessibilityAddTraits(.isHeader)
             .help("Select the games of this day")
             .selectionDisabled()
             .listRowInsets(EdgeInsets())

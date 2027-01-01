@@ -25,6 +25,7 @@ def blend(first, second, weight):
 
 colours["board-light"] = blend("leaf", "comment", 0.55)
 colours["board-dark"] = blend("moss", "vine", 0.55)
+colours["muted"] = blend("muted", "mist", 0.6)
 pieces = {piece.stem: piece for piece in Path("tatiana").glob("*.svg")}
 expected = {side + kind for side in "wb" for kind in "KQRBNP"}
 if set(pieces) != expected:

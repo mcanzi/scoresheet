@@ -35,6 +35,9 @@ struct ScoresheetApp: App {
         .configureWindow { window in
           window.isMovable = false
           window.styleMask.remove(.closable)
+          if let screen = window.screen {
+            window.setFrameOrigin(Splash.origin(for: window.frame.size, on: screen.frame))
+          }
           for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             window.standardWindowButton(button)?.isHidden = true
           }

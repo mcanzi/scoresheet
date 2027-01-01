@@ -13,8 +13,7 @@ struct Setup: View {
           Text(summary.isEmpty ? "None" : summary).lineLimit(1).help(summary)
             .frame(maxWidth: .infinity, alignment: .leading)
           Button("Edit game details", systemImage: "pencil") { form.editingDetails = true }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
+            .iconButtons()
             .help("Edit the event, venue, round and time control")
             .popover(isPresented: $form.editingDetails, arrowEdge: .leading) { GameDetails(monitor: monitor) }
         }
@@ -38,8 +37,7 @@ struct Setup: View {
             if monitor.folderError != nil { monitor.refresh() }
             form.scan()
           }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
+            .iconButtons()
             .help("Refresh boards and cameras")
         }
       }
@@ -73,7 +71,7 @@ struct Setup: View {
     VStack(alignment: .leading, spacing: 14) {
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-          Text("New game").font(.heading(26)).foregroundStyle(Palette.pandan)
+          Text("New game").sectionHeading(26)
           PlayerFields(players: $form.players)
           Divider().overlay(Palette.vine)
           devices
@@ -115,7 +113,7 @@ struct GameDetails: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      Text("Game details").font(.heading(20)).foregroundStyle(Palette.pandan)
+      Text("Game details").sectionHeading(20)
       TagFields { tag in Binding { monitor.settings.tags[text: tag] } set: { monitor.save($0, as: tag) } }
       Text("Saved with each new game until you change them.").font(.callout).foregroundStyle(Palette.muted)
     }

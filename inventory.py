@@ -33,7 +33,7 @@ for path in sorted(Path().glob("*.py")):
         for token in tokenize.tokenize(file.readline):
             if token.type == tokenize.COMMENT:
                 problems.append(f"Comment in {path}:{token.start[0]}")
-system = ("applicationShouldTerminate", "viewDidMoveToWindow", "makeNSView", "updateNSView",
+system = ("applicationShouldTerminate", "viewDidMoveToWindow", "makeNSView", "updateNSView", "makeBody",
           "forwardingTarget")
 for name in re.findall(r"\bfunc (\w+)\(", code):
     if not name.startswith(system) and len(re.findall(rf"\b{name}\b", code)) == 1:

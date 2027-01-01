@@ -14,6 +14,7 @@ struct Scoresheet: View {
       Text(id.map { "P\($0)" } ?? colour).font(.nextBold(16)).lineLimit(1)
     }
     .frame(maxWidth: .infinity)
+    .accessibilityElement()
     .accessibilityLabel(colour + (id.map { " P\($0)" } ?? ""))
   }
 
@@ -25,7 +26,10 @@ struct Scoresheet: View {
         let label = VStack(spacing: 3) {
           Text(move.san).font(.heading(20))
           Text(move.clock).font(.digits(13))
-        }.frame(maxWidth: .infinity, minHeight: 58).contentShape(Rectangle())
+        }
+        .frame(maxWidth: .infinity, minHeight: 58).contentShape(Rectangle())
+        .accessibilityElement()
+        .accessibilityLabel("\(index.isMultiple(of: 2) ? "White" : "Black"), \(move.label(at: index)), \(move.clock)")
         if let seek {
           Button { seek(index) } label: { label }
             .buttonStyle(.plain)
@@ -40,13 +44,13 @@ struct Scoresheet: View {
     .frame(maxWidth: .infinity)
     .foregroundStyle(active ? Palette.pandan : Palette.strong)
     .highlighted(active)
+    .accessibilityAddTraits(active ? .isSelected : [])
   }
 
   var body: some View {
     VStack(spacing: 0) {
       HStack {
-        Text(pairing.map { "Game \($0.game)" } ?? untitled)
-          .font(.heading(27)).foregroundStyle(Palette.pandan)
+        Text(pairing.map { "Game \($0.game)" } ?? untitled).sectionHeading(27)
         Spacer()
         Text(moves.count == 1 ? "1 ply" : "\(moves.count) plies").foregroundStyle(Palette.muted)
       }

@@ -11,10 +11,7 @@ func clockTests(_ packet: Packet) throws {
     try expect(shown.time + shown.tenth, expected, "The clock at \(count) tenths")
   }
   try expect(MacTime.parts(of: Date(timeIntervalSince1970: 1.99), in: zone).tenth, ".9", "A tenth that has not passed yet")
-  let monitor = Monitor()
-  monitor.screen = .clock
-  func seconds() throws -> Int {
-    let picture = try snapshot(Panel(monitor: monitor).clockView.frame(width: 800, height: 500))
+  func seconds(_ picture: NSBitmapImageRep) -> Int {
     let gold = resolved(Palette.pandan, .light)
     return (0..<picture.pixelsHigh).count { y in
       (0..<picture.pixelsWide).contains { x in
@@ -23,17 +20,28 @@ func clockTests(_ packet: Packet) throws {
       }
     }
   }
-  let idle = try seconds()
-  let root = trialFolder()
-  monitor.recording = try Recording(root: root, start: Reading(date: .now, monotonic: 5, packet: packet, position: nil), pairing: nil)
-  let stopped = try seconds()
-  monitor.task = Task {}
-  let recording = try seconds()
-  guard idle > 50, abs(idle - stopped) <= 2, Double(recording) < 0.93 * Double(idle) else {
-    throw BoardError(message: "The seconds are \(idle) points high when idle, \(stopped) after and \(recording) during a recording")
+  let log = try closedRecording(in: trialFolder(), start: Reading(date: .now, monotonic: 5, packet: packet, position: nil))
+  for _ in 0..<3 {
+    let monitor = Monitor()
+    monitor.screen = .clock
+    func clock() throws -> NSBitmapImageRep {
+      try snapshot(Panel(monitor: monitor).clockView.frame(width: 800, height: 500))
+    }
+    let time = MacTime.parts(of: .now).time
+    let before = try clock()
+    monitor.recording = log
+    let after = try clock()
+    monitor.task = Task {}
+    let during = try clock()
+    guard time == MacTime.parts(of: .now).time else { continue }
+    let idle = seconds(before), stopped = seconds(after), recording = seconds(during)
+    guard idle > 50, abs(idle - stopped) <= 2, Double(recording) < 0.93 * Double(idle) else {
+      throw BoardError(message: "The seconds are \(idle) points high when idle, \(stopped) after and \(recording) during a recording")
+    }
+    print("Clock with tenths of a second passed")
+    return
   }
-  try monitor.recording?.close()
-  print("Clock with tenths of a second passed")
+  throw BoardError(message: "Could not capture all three clocks within the same second")
 }
 
 @MainActor

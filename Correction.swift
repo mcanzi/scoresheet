@@ -7,7 +7,7 @@ struct PlayerFields: View {
     VStack(alignment: .leading, spacing: 5) {
       Text(label).foregroundStyle(Palette.mist)
       HStack(spacing: 4) {
-        if player { Text("P").foregroundStyle(Palette.muted) }
+        if player { Text("P").foregroundStyle(Palette.muted).accessibilityHidden(true) }
         Field(label: player ? label + " participant" : label, text: text, prompt: player ? "No." : "Game")
       }
     }
@@ -20,9 +20,7 @@ struct PlayerFields: View {
         Button {
           (players.white, players.black) = (players.black, players.white)
         } label: { Label("Swap colours", systemImage: "arrow.left.arrow.right") }
-          .labelStyle(.iconOnly)
-          .buttonStyle(.borderless)
-          .frame(width: 26, height: 28)
+          .iconButtons()
           .help("Swap colours")
         field("Black", $players.black, player: true)
         field("Game", $players.number).disabled(players.test).frame(width: 58)
@@ -97,7 +95,7 @@ struct CorrectionForm: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       HStack(alignment: .firstTextBaseline, spacing: 14) {
-        Text("Correct game").font(.heading(22)).foregroundStyle(Palette.pandan)
+        Text("Correct game").sectionHeading(22)
         Text(game.start.isEmpty ? game.folder.lastPathComponent : "\(game.day)  \(game.time)")
           .font(.digits(14)).foregroundStyle(Palette.muted)
       }

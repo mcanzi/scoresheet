@@ -76,8 +76,10 @@ struct HotkeysButton: View {
 
   var body: some View {
     Button { openWindow(id: Self.window) } label: {
-      if hint { Text("\(Text(Hotkey.help.label).font(.nextBold(14)))  Keyboard shortcuts") }
-      else { Text("Keyboard shortcuts") }
+      HStack(spacing: 8) {
+        if hint { Text(Hotkey.help.label).accessibilityHidden(true) }
+        Text("Keyboard shortcuts")
+      }
     }
   }
 }
@@ -91,19 +93,21 @@ struct Hotkeys: View {
       ForEach([sections.prefix(3), sections.dropFirst(3)], id: \.self) { column in
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 22, verticalSpacing: 9) {
           ForEach(column, id: \.self) { section in
-            Text(section.rawValue).font(.heading(20)).foregroundStyle(Palette.pandan)
+            Text(section.rawValue).sectionHeading(20)
               .padding(.top, section == column.first ? 0 : 12)
-              .accessibilityAddTraits(.isHeader)
             ForEach(Hotkey.allCases.filter { $0.section == section }, id: \.self) { hotkey in
               GridRow {
                 Text(hotkey.label).font(.nextBold(15))
+                  .accessibilityLabel("\(hotkey.label), \(hotkey.action)")
+                  .accessibilityElement(children: .contain)
                 Text(hotkey.action).foregroundStyle(Palette.mist)
                   .frame(width: 280, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                  .accessibilityHidden(true)
               }
-              .accessibilityElement(children: .combine)
             }
           }
         }
+        .accessibilityElement(children: .contain)
       }
     }
     .fixedSize()

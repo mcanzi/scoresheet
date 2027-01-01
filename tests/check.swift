@@ -28,6 +28,8 @@ struct Check {
     try await withDefaults { try settingsTests(packet, $0) }
     try quitTests(packet)
     try hotkeyTests()
+    try boardDescriptionTests()
+    try await statusBarTests(packet)
     try await exportTests(packet)
     try await tableTests(packet)
     try await withDefaults { try correctionTests(packet, $0) }
