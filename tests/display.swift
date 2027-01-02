@@ -175,17 +175,17 @@ func contrastTests() throws {
 }
 
 func paletteTests() throws {
-  for colour in [Palette.board_light, Palette.board_dark, Palette.board_last] {
-    precondition(resolved(colour, .dark) == resolved(colour, .light))
-  }
   let css = try String(contentsOfFile: "resources/palette.css", encoding: .utf8)
-  for (name, colour) in [("floor", Palette.floor), ("strong", Palette.strong), ("pandan", Palette.pandan)] {
-    let values = css.components(separatedBy: "--\(name): #").dropFirst().map { $0.prefix(6) }
+  for (name, colour) in [("floor", Palette.floor), ("strong", Palette.strong), ("pandan", Palette.pandan),
+                         ("board-light", Palette.board_light), ("board-dark", Palette.board_dark), ("board-last", Palette.board_last)] {
+    let values = css.components(separatedBy: "--\(name): #").dropFirst().map { String($0.prefix(6)) }
     let actual = [ColorScheme.dark, .light].map { scheme in
       resolved(colour, scheme).map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()
     }
-    guard values.count == 2, actual[0] != actual[1], values.map(String.init) == actual else {
-      throw BoardError(message: "Expected both theme values for \(name), found \(values), rendered \(actual)")
+    let fixed = name.hasPrefix("board-")
+    let expected = fixed ? values + values : values
+    guard expected == actual, (actual[0] == actual[1]) == fixed else {
+      throw BoardError(message: "Palette mismatch for \(name), found \(values), rendered \(actual)")
     }
   }
   print("Light and dark theme colours and fixed board colours passed")

@@ -2,6 +2,7 @@
 
 ## Unreleased changes since 0.2.0
 
+- The app and icon read their square colours directly from the shared theme. Their colours stay the same.
 - Scoresheet opens with a card in the centre of the screen. The kings move at a constant speed around a square with rounded corners.
 - Rotate and Keyboard shortcuts have larger labels and buttons. The icon buttons in New game, Games and Review are easier to click.
 - The window colour is 70% opaque. Grey text is lighter in dark mode. Increase Contrast and Reduce Transparency both give a solid background.

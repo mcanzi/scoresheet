@@ -265,7 +265,7 @@ The code uses the [MIT Licence](LICENSE). The pieces, the icon, the fonts and ch
 The licence of the pieces and the icon excludes commercial use.
 
 [Tatiana by sadsnake1](https://github.com/lichess-org/lila/blob/cae5887de50ff92cfc46060b0c0aace065f6c096/COPYING.md)
-uses [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The squares use colours from the Taipei theme.
+uses [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The board and icon use the square colours in the [shared theme](https://github.com/mcanzi/theme).
 The four squares in the icon show the [DGT position for a White win](https://metrowestchess.org/community/knowledge/dgt_boards/52-e-board-end-of-game-king-placement.pdf).
 The app includes the MIT Licence, the attribution, full piece and icon licence, Jeff Hlywa’s BSD 2-Clause licence in chess.js 1.4.0,
 and the SIL Open Font Licences for Theme Serif and Atkinson Hyperlegible Next and Mono.

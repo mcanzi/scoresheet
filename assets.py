@@ -17,15 +17,8 @@ def swatch(value):
     return f"NSColor({channels}, alpha: 1)"
 
 
-def blend(first, second, weight):
-    """Mix two night colours in sRGB for the board and its icon."""
-    a, b = (bytes.fromhex(colours[name]) for name in (first, second))
-    return bytes(round(x * weight + y * (1 - weight)) for x, y in zip(a, b)).hex()
-
-
-colours["board-light"] = blend("leaf", "comment", 0.55)
-colours["board-dark"] = blend("moss", "vine", 0.55)
-colours["muted"] = blend("muted", "mist", 0.6)
+muted, mist = (bytes.fromhex(colours[name]) for name in ("muted", "mist"))
+colours["muted"] = bytes(round(x * 0.6 + y * 0.4) for x, y in zip(muted, mist)).hex()
 pieces = {piece.stem: piece for piece in Path("tatiana").glob("*.svg")}
 expected = {side + kind for side in "wb" for kind in "KQRBNP"}
 if set(pieces) != expected:
